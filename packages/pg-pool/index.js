@@ -63,6 +63,15 @@ function makeIdleListener(pool, client) {
   }
 }
 
+function expireClient(pool, client, idleListener, reason) {
+  pool.log(`ending client due to ${reason}`)
+  pool._expired.add(client)
+  const idleIndex = pool._idle.findIndex((idleItem) => idleItem.client === client)
+  if (idleIndex !== -1) {
+    pool._acquireClient(client, new PendingItem((err, client, clientRelease) => clientRelease()), idleListener, false)
+  }
+}
+
 class Pool extends EventEmitter {
   constructor(options, Client) {
     super()
@@ -273,22 +282,19 @@ class Pool extends EventEmitter {
 
         if (this.options.maxLifetimeSeconds !== 0) {
           const maxLifetimeTimeout = setTimeout(() => {
-            this.log('ending client due to expired lifetime')
-            this._expired.add(client)
-            const idleIndex = this._idle.findIndex((idleItem) => idleItem.client === client)
-            if (idleIndex !== -1) {
-              this._acquireClient(
-                client,
-                new PendingItem((err, client, clientRelease) => clientRelease()),
-                idleListener,
-                false
-              )
-            }
+            expireClient(this, client, idleListener, 'expired lifetime')
           }, this.options.maxLifetimeSeconds * 1000)
 
           maxLifetimeTimeout.unref()
           client.once('end', () => clearTimeout(maxLifetimeTimeout))
         }
+
+        const noticeListener = (notice) => {
+          if (notice && notice.code === '57P01') {
+            expireClient(this, client, idleListener, 'admin shutdown notice')
+          }
+        }
+        client.on('notice', noticeListener)
 
         return this._acquireClient(client, pendingItem, idleListener, true)
       }
