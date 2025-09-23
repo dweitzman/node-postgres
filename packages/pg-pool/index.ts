@@ -10,6 +10,9 @@ const removeWhere = (list, predicate) => {
 }
 
 class IdleItem {
+  client: any
+  idleListener: any
+  timeoutId: any
   constructor(client, idleListener, timeoutId) {
     this.client = client
     this.idleListener = idleListener
@@ -18,6 +21,8 @@ class IdleItem {
 }
 
 class PendingItem {
+  callback: any
+  timedOut: any
   constructor(callback) {
     this.callback = callback
   }
@@ -161,7 +166,7 @@ class Pool extends EventEmitter {
     throw new Error('unexpected condition')
   }
 
-  _remove(client, callback) {
+  _remove(client, callback: any = undefined) {
     const removed = removeWhere(this._idle, (item) => item.client === client)
 
     if (removed !== undefined) {

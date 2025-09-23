@@ -5,16 +5,22 @@
   "main": "index.js",
   "exports": {
     ".": {
-      "import": "./esm/index.mjs",
-      "require": "./index.js",
-      "default": "./index.js"
-    }
+      "import": "./esm/index.js",
+      "require": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./dist/*": "./dist/*.js",
+    "./dist/*.js": "./dist/*.js"
   },
   "directories": {
     "test": "test"
   },
   "scripts": {
-    "test": " node_modules/.bin/mocha"
+    "test": "mocha dist/test/*.js",
+    "build": "tsc",
+    "build:watch": "tsc --watch",
+    "prepublish": "yarn build",
+    "pretest": "yarn build"
   },
   "repository": {
     "type": "git",
@@ -34,17 +40,21 @@
   },
   "homepage": "https://github.com/brianc/node-postgres/tree/master/packages/pg-pool#readme",
   "devDependencies": {
+    "@types/node": "^12.12.21",
     "bluebird": "3.7.2",
     "co": "4.6.0",
     "expect.js": "0.3.1",
     "lodash": "^4.17.11",
-    "mocha": "^10.5.2"
+    "mocha": "^10.5.2",
+    "ts-node": "^8.5.4"
   },
   "peerDependencies": {
     "pg": ">=8.0"
   },
   "files": [
     "index.js",
-    "esm"
+    "/dist/*{js,ts,map}",
+    "/src",
+    "/esm"
   ]
 }
