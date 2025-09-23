@@ -56,10 +56,15 @@ function makeIdleListener(pool, client) {
     client.on('error', () => {
       pool.log('additional client error after disconnection due to error', err)
     })
-    pool._remove(client)
-    // TODO - document that once the pool emits an error
-    // the client has already been closed & purged and is unusable
-    pool.emit('error', err, client)
+    pool._remove(
+      client,
+      () => {
+        if(!pool._isAboveMin()) pool._pulseQueue();
+      })
+
+      // TODO - document that once the pool emits an error
+      // the client has already been closed & purged and is unusable
+      pool.emit(pool.options.gracefulIdleErrorHandling ? 'idleError' : 'error', err, client)
   }
 }
 
@@ -91,6 +96,7 @@ class Pool extends EventEmitter {
     this.options.maxUses = this.options.maxUses || Infinity
     this.options.allowExitOnIdle = this.options.allowExitOnIdle || false
     this.options.maxLifetimeSeconds = this.options.maxLifetimeSeconds || 0
+    this.options.gracefulIdleErrorHandling = this.options.gracefulIdleErrorHandling || false
     this.log = this.options.log || function () {}
     this.Client = this.options.Client || Client || require('pg').Client
     this.Promise = this.options.Promise || global.Promise

@@ -181,6 +181,72 @@ describe('pool error handling', function () {
     )
   })
 
+  describe('current idle error behavior (process crash risk)', () => {
+    it('emits idle connection errors directly to pool which can crash process', (done) => {
+      const pool = new Pool()
+      let poolErrorReceived = false
+      let processWouldCrash = false
+
+      // Test what happens if no error handler exists
+      const originalEmit = pool.emit
+      pool.emit = function(event, ...args) {
+        if (event === 'error') {
+          // In real scenario, this would crash the process if no handler exists
+          processWouldCrash = true
+        }
+        return originalEmit.call(this, event, ...args)
+      }
+
+      pool.on('error', (err) => {
+        poolErrorReceived = true
+        expect(err.message).to.equal('simulated idle connection error')
+        expect(processWouldCrash).to.be(true)
+        pool.end(() => done())
+      })
+
+      pool.connect((err, client, release) => {
+        expect(err).not.to.be.an(Error)
+        release() // Put client back in idle state
+
+        process.nextTick(() => {
+          // Simulate an idle connection error
+          client.emit('error', new Error('simulated idle connection error'))
+        })
+      })
+    })
+  })
+
+  describe('graceful idle error handling (new behavior)', () => {
+    it('stores idle errors in connection instead of emitting to pool', (done) => {
+      const pool = new Pool({ gracefulIdleErrorHandling: true })
+      let poolErrorReceived = false
+
+      pool.on('error', () => {
+        poolErrorReceived = true
+      })
+
+      pool.connect((err, client, release) => {
+        expect(err).not.to.be.an(Error)
+        const originalClient = client
+        release() // Put client back in idle state
+
+        process.nextTick(() => {
+          // Simulate an idle connection error
+          originalClient.emit('error', new Error('simulated idle connection error'))
+
+          // Give it some time to process
+          setTimeout(() => {
+            expect(poolErrorReceived).to.be(false) // Pool should not receive error
+            expect(pool.idleCount).to.equal(0) // Error client should be removed from idle pool
+            expect(pool.totalCount).to.equal(0) // Error client should be removed entirely
+
+            pool.end(() => done())
+          }, 10)
+        })
+      })
+    })
+  })
+
   describe('passing a function to pool.query', () => {
     it('calls back with error', (done) => {
       const pool = new Pool()
